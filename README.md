@@ -45,6 +45,10 @@ python src/train_model.py
 python -m unittest discover -s tests -v
 ```
 
+## Inspect test-set mistakes
+
+After downloading the CSV, run `.venv/bin/python src/analyze_errors.py` from the project folder. This loads the already trained model and recreates the same held-aside split. It reports how many phishing and legitimate URLs use HTTP or HTTPS, and how many predictions were correct or missed in each group. It prints aggregate counts only; no dataset link is opened. Compare HTTPS phishing recall to overall recall when explaining the model's limitations.
+
 ## Current result and limitation
 
 The model reached 99.65% accuracy and 99.19% phishing recall on 47,074 held-aside URLs. This result is specific to this dataset. Every legitimate URL in the dataset uses HTTPS, so dataset collection patterns may make classification easier than it would be on new links. A separate external test is still needed.
