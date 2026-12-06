@@ -8,6 +8,7 @@ from pathlib import Path
 import joblib
 
 from check_url import DEFAULT_MODEL, validate_url
+from model_signals import supporting_patterns
 
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -64,7 +65,11 @@ class AppHandler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             return self.send_json(400, {"error": str(exc) if isinstance(exc, ValueError) else "Invalid JSON"})
         label = self.server.model.predict([url])[0]
-        self.send_json(200, {"prediction": "phishing" if label == "0" else "legitimate", "note": NOTE})
+        self.send_json(200, {
+            "prediction": "phishing" if label == "0" else "legitimate",
+            "note": NOTE,
+            "patterns": self.server.explain(url, label),
+        })
 
 
 def main():
@@ -80,6 +85,7 @@ def main():
     model = joblib.load(args.model)
     with ThreadingHTTPServer(("127.0.0.1", args.port), AppHandler) as server:
         server.model = model
+        server.explain = lambda url, label: supporting_patterns(model, url, label)
         print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C to stop.", flush=True)
         try:
             server.serve_forever()

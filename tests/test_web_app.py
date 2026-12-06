@@ -22,6 +22,7 @@ class WebAppTests(unittest.TestCase):
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), AppHandler)
         cls.server.model = FakeModel()
+        cls.server.explain = lambda url, label: ["www", "org"] if label == "1" else ["http"]
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
 
@@ -52,6 +53,7 @@ class WebAppTests(unittest.TestCase):
         status, body, _ = self.request("POST", "/api/predict", {"url": "https://www.wikipedia.org/"})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["prediction"], "legitimate")
+        self.assertEqual(json.loads(body)["patterns"], ["www", "org"])
         status, body, _ = self.request("POST", "/api/predict", {"url": "just a domain"})
         self.assertEqual(status, 400)
         self.assertIn("http", json.loads(body)["error"])
