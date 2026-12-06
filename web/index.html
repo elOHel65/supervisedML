@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phishing URL Detector</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="eyebrow"><span class="dot"></span> SENIOR DESIGN · SUPERVISED MACHINE LEARNING</div>
+      <h1>Phishing URL <em>Detector</em></h1>
+      <p class="intro">Paste a website link to see how a model trained on labeled URLs classifies its text.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="check-heading">
+      <div class="panel-head"><span class="step">01 / LIVE DEMO</span><span class="status">● Local model</span></div>
+      <h2 id="check-heading">Check a link</h2>
+      <form id="check-form">
+        <label for="url">Website URL</label>
+        <div class="input-row">
+          <input id="url" name="url" type="url" placeholder="https://www.wikipedia.org/" required autocomplete="url" spellcheck="false">
+          <button id="check-button" type="submit">Check URL <span aria-hidden="true">↗</span></button>
+        </div>
+      </form>
+      <p class="hint">Try a familiar URL, or paste any complete http:// or https:// link.</p>
+      <div id="result" class="result" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <section class="explainer" aria-labelledby="how-heading">
+      <div class="section-label">THE PIPELINE</div>
+      <h2 id="how-heading">What happens behind the prediction</h2>
+      <div class="cards">
+        <article><span class="card-num">01</span><h3>Read URL text</h3><p>The program takes the link you enter. It does not open or scan the website.</p></article>
+        <article><span class="card-num">02</span><h3>Turn text into numbers</h3><p>TF-IDF measures overlapping groups of 3–5 characters from the URL.</p></article>
+        <article><span class="card-num">03</span><h3>Predict a label</h3><p>Logistic regression uses learned weights to classify the link as phishing or legitimate.</p></article>
+      </div>
+    </section>
+    <footer>Research demo · Results on one dataset do not establish real-world safety.</footer>
+  </main>
+</body>
+</html>

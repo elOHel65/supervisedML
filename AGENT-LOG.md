@@ -10,3 +10,5 @@
 | 2026-09-28 | #3 | Helped write the duplicate removal and train/test split script | I ran it twice, checked the group sizes, and confirmed zero URLs appear in both groups |
 
 | 2026-12-05 | URL model draft | Helped build a TF-IDF/logistic regression baseline, command-line checker, and tests | Automated tests and training ran in an isolated checkout; I reran data inspection, training, the URL checker, and all three automated tests on my PC |
+
+| 2026-12-05 | Local browser demo | Helped build a local web page and Python prediction endpoint using the existing saved model | Six automated tests and a real model request ran in an isolated checkout; I opened the browser page on my PC, checked a URL, and ran all six tests|
