@@ -32,6 +32,8 @@ With the same virtual environment installed above, run this in the project folde
 
 Open **http://127.0.0.1:8765** in Chrome or Edge. Paste a complete URL and click **Check URL**. The page calls the saved Python model on your computer; it does not open the website being checked. Leave the terminal open while presenting. Press Ctrl+C there to stop the server.
 
+The page also shows up to four short character patterns that contributed toward its predicted label. Those are the model's weighted TF-IDF features for this particular URL, not an explanation of the site's actual safety. Other patterns and the model intercept also affect the answer.
+
 In WSL, the same localhost address generally opens from your Windows browser. If port 8765 is in use, run `.venv/bin/python src/web_app.py --port 8766` and open `http://127.0.0.1:8766` instead.
 
 For a live presentation, keep the site open, enter `https://www.wikipedia.org/`, and explain the three steps shown under the input. The model output is specific to its training data; a "legitimate" prediction is never proof that a link is safe.
