@@ -8,3 +8,5 @@
 | 2026-09-28 | #2 | Helped draft the URL inspection script and explain its output | I ran the script on the downloaded CSV, checked the counts, and decided to remove exact repeats before the train/test split |
 
 | 2026-09-28 | #3 | Helped write the duplicate removal and train/test split script | I ran it twice, checked the group sizes, and confirmed zero URLs appear in both groups |
+
+| 2026-12-05 | URL model draft | Helped build a TF-IDF/logistic regression baseline, command-line checker, and tests | Automated tests and training ran in an isolated checkout; I reran data inspection, training, the URL checker, and all three automated tests on my PC |
