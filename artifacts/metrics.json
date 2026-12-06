@@ -1,0 +1,72 @@
+{
+  "method": "URL characters (3 to 5 character TF-IDF) + balanced logistic regression",
+  "split": "Exact URL deduplication, seed 42, 80% training / 20% test",
+  "label_meaning": {
+    "0": "phishing",
+    "1": "legitimate"
+  },
+  "unique_urls": 235370,
+  "training_urls": 188296,
+  "test_urls": 47074,
+  "exact_url_overlap": 0,
+  "test_urls_on_unseen_hostnames": 43380,
+  "dataset_scheme_counts": {
+    "0": {
+      "http": 51635,
+      "https": 48885
+    },
+    "1": {
+      "http": 0,
+      "https": 134850
+    }
+  },
+  "sklearn_version": "1.6.1",
+  "majority_baseline": {
+    "accuracy": 0.5721417342906913,
+    "phishing_precision": 0.0,
+    "phishing_recall": 0.0,
+    "phishing_f1": 0.0,
+    "confusion_matrix": {
+      "actual_phishing_predicted_phishing": 0,
+      "actual_phishing_predicted_legitimate": 20141,
+      "actual_legitimate_predicted_phishing": 0,
+      "actual_legitimate_predicted_legitimate": 26933
+    }
+  },
+  "http_only_rule_baseline": {
+    "accuracy": 0.7943025874155585,
+    "phishing_precision": 1.0,
+    "phishing_recall": 0.5192393624944144,
+    "phishing_f1": 0.6835517500571914,
+    "confusion_matrix": {
+      "actual_phishing_predicted_phishing": 10458,
+      "actual_phishing_predicted_legitimate": 9683,
+      "actual_legitimate_predicted_phishing": 0,
+      "actual_legitimate_predicted_legitimate": 26933
+    }
+  },
+  "model": {
+    "accuracy": 0.9965161235501551,
+    "phishing_precision": 1.0,
+    "phishing_recall": 0.9918574052926865,
+    "phishing_f1": 0.9959120594246972,
+    "confusion_matrix": {
+      "actual_phishing_predicted_phishing": 19977,
+      "actual_phishing_predicted_legitimate": 164,
+      "actual_legitimate_predicted_phishing": 0,
+      "actual_legitimate_predicted_legitimate": 26933
+    }
+  },
+  "model_on_unseen_hostnames": {
+    "accuracy": 0.9981097279852467,
+    "phishing_precision": 1.0,
+    "phishing_recall": 0.995017317858662,
+    "phishing_f1": 0.9975024366471735,
+    "confusion_matrix": {
+      "actual_phishing_predicted_phishing": 16375,
+      "actual_phishing_predicted_legitimate": 82,
+      "actual_legitimate_predicted_phishing": 0,
+      "actual_legitimate_predicted_legitimate": 26923
+    }
+  }
+}
