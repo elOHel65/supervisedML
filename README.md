@@ -51,6 +51,12 @@ python -m unittest discover -s tests -v
 
 After downloading the CSV, run `.venv/bin/python src/analyze_errors.py` from the project folder. This loads the already trained model and recreates the same held-aside split. It reports how many phishing and legitimate URLs use HTTP or HTTPS, and how many predictions were correct or missed in each group. It prints aggregate counts only; no dataset link is opened. Compare HTTPS phishing recall to overall recall when explaining the model's limitations.
 
+## Separate-source format check
+
+The optional `src/evaluate_external.py` evaluates the saved model without retraining on the [Aalto PhishStorm dataset](https://research.aalto.fi/en/datasets/phishstorm-phishing-legitimate-url-dataset/). Download `urlset.csv.zip`, extract `urlset.csv` into `data/` (ignored by Git), then run `.venv/bin/python src/evaluate_external.py` from the project folder. PhishStorm uses `0.0` for legitimate and `1.0` for phishing, the reverse of PhiUSIIL. The evaluator skips missing or malformed labels, exact repeated URL text, conflicting labels, and entries overlapping the training URLs after stripping a scheme.
+
+PhishStorm stores most URL strings without `http://` or `https://`. The report therefore gives **two format conditions**: the raw strings as published and strings with an assumed `https://` prefix. The latter is a sensitivity probe, not a claim that those URLs really used HTTPS. The former is also unlike the full URL required by the browser demo. Treat this as evidence of cross-source and format sensitivity, **not** a validated real-world performance estimate. No websites are opened.
+
 ## Current result and limitation
 
 The model reached 99.65% accuracy and 99.19% phishing recall on 47,074 held-aside URLs. This result is specific to this dataset. Every legitimate URL in the dataset uses HTTPS, so dataset collection patterns may make classification easier than it would be on new links. A separate external test is still needed.
