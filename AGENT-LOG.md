@@ -16,3 +16,5 @@
 | 2026-12-05 | Test-set error analysis | Helped write an aggregate analysis of model mistakes by HTTP and HTTPS URL scheme | An automated test ran in an isolated checkout; I ran the analysis on the full CSV on my PC and reviewed the group counts |
 
 | 2026-12-05 | Model signal display | Helped add weighted URL character patterns to the local browser demo | Eight automated tests and a saved-model check ran in an isolated checkout; I reopened the page on my PC and saw the predicted label and contributing fragments |
+
+| 2026-12-05 | Separate-source check | Helped draft an evaluator for Aalto PhishStorm, including label mapping, format comparison and a data audit | Nine automated tests ran in an isolated checkout; I downloaded PhishStorm, ran the full analysis on my PC, and reviewed the large number of false alarms |
