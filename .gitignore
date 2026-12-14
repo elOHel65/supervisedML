@@ -222,3 +222,6 @@ __pycache__/
 *.pyc
 data/*
 !data/README.md
+
+# Generated Canvas submission bundle
+*_final_bundle.txt
