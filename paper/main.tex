@@ -1,0 +1,449 @@
+\documentclass[11pt,letterpaper]{report}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,setspace,booktabs,longtable,array,graphicx,amsmath,amssymb,xcolor,hyperref,listings,tikz,caption,float,fancyhdr}
+\usetikzlibrary{arrows.meta,positioning}
+\setstretch{1.16}
+\hypersetup{colorlinks=true,linkcolor=blue!40!black,citecolor=blue!40!black,urlcolor=blue!40!black}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{Phishing URL Detection}\fancyhead[R]{E. Gutierrez}\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,columns=fullflexible}
+\begin{document}
+\begin{titlepage}
+\centering\vspace*{1.4in}
+{\Large California State University, Dominguez Hills\par}
+\vspace{0.2in}{\large CSC 492 Senior Design\par}
+\vspace{1.1in}{\Huge\bfseries Phishing URL Detection Using Supervised Machine Learning\par}
+\vspace{0.5in}{\Large A URL-Text Classifier, Local Demo, and Cross-Source Evaluation\par}
+\vfill{\Large Elliot Gutierrez\par}\vspace{0.15in}{\large December 2026\par}
+\vspace{0.5in}{\small Repository: \url{https://github.com/elOHel65/supervisedML}\par}
+\end{titlepage}
+\pagenumbering{roman}
+\chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}
+This project investigates whether the text of a complete URL can be used to flag phishing examples before a user opens a webpage. I built a supervised learning pipeline using the UCI PhiUSIIL Phishing URL dataset. It removes exact duplicate URLs, splits 235,370 unique links reproducibly into training and held-aside test groups, represents three-to-five-character fragments with TF--IDF, and fits a class-balanced logistic regression classifier. A command-line checker and a local browser page use the saved model without contacting the entered website.
+
+On 47,074 held-aside links from the original collection, the model achieved 99.65\% accuracy and 99.19\% phishing recall, with 164 missed phishing links and no false alarms. The result is dataset-specific. Every legitimate link in that collection uses HTTPS, and a simple HTTP-only rule already reaches 79.43\% accuracy. I therefore tested the unchanged model against 95,244 distinct labeled strings from Aalto University's older PhishStorm dataset. Those strings have no HTTP/HTTPS scheme and use the opposite label convention. In the raw-text condition, the model falsely flagged 47,924 of 48,009 legitimate strings. Adding an assumed HTTPS prefix reduced false alarms to 34,588, but neither condition represents a verified real-world accuracy test. The project demonstrates an end-to-end tool and an important limitation: excellent same-source scores do not guarantee reliable warnings after the source or input format changes.
+
+\noindent\textbf{Keywords:} phishing; supervised learning; URL text; n-grams; logistic regression; dataset shift.
+\par\medskip\noindent\textbf{AI assistance and scope.} The repository's \texttt{AGENT-LOG.md} describes AI assistance with code and documentation and distinguishes that assistance from commands and checks performed on the project PC. This paper was drafted with AI assistance using the project's recorded source, results, and cited public references. The author should review every claim and reference before submitting it as his work. No phishing website was intentionally visited or checked live during this experiment. The original CSV files are downloaded separately and are not included in Git.
+\tableofcontents\clearpage\pagenumbering{arabic}
+
+\chapter{Introduction}
+\section{Motivation}
+Phishing messages may pressure a person to follow a link and enter a password or other sensitive information. The link is often visible before the page is opened. A classifier that operates on the link text alone could offer an early warning without opening a potentially suspicious page. Prior research describes URL classification as a useful complement to reputation lists and content inspection \cite{ma2009}. A warning, however, is a prediction derived from examples. It cannot establish that a website is safe or unsafe.
+
+I chose this topic to learn the full supervised learning process, including data selection, quality checks, feature extraction, model fitting, evaluation, software integration, and analysis of failure modes. Machine learning is a component of many AI systems. Understanding how a system can appear accurate on familiar examples yet struggle with a different source is as valuable as obtaining a high score. The project is therefore both a working prototype and a study in responsible interpretation of model output.
+
+\section{Research questions and scope}
+The study asks: (1) How well does a URL-character classifier distinguish held-aside examples from the same CSV used for training? (2) How much of its result can be explained by obvious source patterns such as HTTP versus HTTPS? (3) What happens when the unchanged saved model receives labeled strings from a different dataset with a different format?
+
+The system accepts one complete HTTP or HTTPS URL and returns one of two labels. It uses only the URL text, not live website content, certificate checks, DNS lookups, or reputation feeds. It includes both a command-line interface and a browser page served on the local computer. This limited scope matters: the app does not validate a site's current owner or safety.
+
+\section{Contributions and organization}
+The repository contains scripts for URL inspection, deterministic splitting, training, error analysis, external evaluation, a local web interface, a saved model, metrics, and automated tests. This paper explains the design decisions and contrasts same-source and separate-source findings. Chapters 2 and 3 cover background and data. Chapters 4 and 5 describe implementation and experimental design. Chapters 6 and 7 discuss results and the external format check. Chapters 8 and 9 cover the demo, limitations, and ethical use. The final chapter and appendices document conclusions and reproducibility.
+
+\chapter{Background and Related Work}
+\section{URL-only classification}
+A URL is a string containing a scheme, hostname, path, and optionally a query. Its textual structure may be informative: unusual hostname spellings, punctuation, account-related words, and long paths may correlate with labels in a collection. None of these signals alone proves phishing. Legitimate links can also have complex paths, and phishing sites can use HTTPS. This project treats the URL as observed text rather than asking a browser to load the destination.
+
+The UCI PhiUSIIL dataset has both URL and webpage-derived features \cite{phiusiil}. A deployed tool that only receives a pasted link would not have the page title, favicon, or extracted webpage code without opening the site. I therefore train on the raw \texttt{URL} column alone. This matches the model's available information at training and demonstration time, although it gives up potentially useful webpage features.
+
+\section{Related studies}
+Ma, Saul, Savage, and Voelker studied statistical detection of malicious websites using lexical and host-based properties of URLs \cite{ma2009}. Their broader malicious-URL problem, data, and evaluation differ from this project's phishing-specific experiment. Their published accuracy should not be directly compared to mine as though the test sets were identical.
+
+Marchal and colleagues developed PhishStorm, a method using relationships among URL components and additional query-derived signals \cite{marchal2014}. Its associated dataset is an independently published source of phishing and legitimate URL strings \cite{phishstormdata}. I do not reproduce their original algorithm. Instead, I use their labeled strings to challenge the portability of my unchanged model. The PhiUSIIL authors proposed a richer framework with website and URL features \cite{prasad2024}; this project intentionally restricts the input to what the local URL checker can observe.
+
+\section{Supervised labels and numeric representation}
+Supervised learning pairs examples with known labels. In PhiUSIIL, \(0\) means phishing and \(1\) means legitimate \cite{phiusiil}. In PhishStorm, the source's labels mean the reverse: \(0\) legitimate and \(1\) phishing \cite{phishstormdata}. The external script explicitly converts the source's \texttt{0.0} and \texttt{1.0} values to the internal convention. Without this mapping, an apparently numeric evaluation could be almost entirely wrong.
+
+The model converts URL text into numeric features using character n-grams. An n-gram is a contiguous sequence of n characters: for example, \texttt{https} contains the three-character substring \texttt{htt}. Scikit-learn's \texttt{TfidfVectorizer} weights fragments according to occurrence in a URL and frequency across training URLs \cite{sklearnvectorizer}. The implementation uses lengths three to five, a minimum document frequency of two, and at most 50,000 features. It fits the vectorizer only on training links.
+
+In simplified notation, the vectorizer produces a weighted feature \(x_{u,g}\) for fragment \(g\) in URL \(u\), with more distinctive fragments receiving different weights. The actual library uses smoothed inverse document frequency and L2 normalization. The classifier then computes
+\begin{equation}
+z=w^\top x+b,\qquad \sigma(z)=\frac{1}{1+e^{-z}},
+\end{equation}
+where \(w\) contains learned fragment coefficients and \(b\) is the intercept. The implementation uses class-balanced logistic regression with the \texttt{liblinear} solver and 300 maximum iterations \cite{sklearnlogreg}. Positive coefficients support class \(1\); negative coefficients support class \(0\). The representation is useful for spelling patterns, but also makes a model sensitive to scheme and collection artifacts.
+
+\chapter{Data Sources and Preparation}
+\section{Primary dataset}
+The UCI repository describes PhiUSIIL as 235,795 URLs and corresponding webpages with 54 features, published by Arvind Prasad and Shalini Chandra under CC BY 4.0 \cite{phiusiil}. My downloaded CSV includes fields \texttt{URL} and \texttt{label} alongside other fields. I read it with \texttt{utf-8-sig} because its initial header contained a byte-order mark. The model does not consume the other feature columns.
+
+\begin{table}[H]\centering\caption{Primary dataset audit, recorded by \texttt{src/inspect\_urls.py}.}\label{tab:audit}
+\begin{tabular}{lr}\toprule Quantity&Count\\\midrule
+Original rows&235,795\\Phishing labels (\(0\))&100,945\\Legitimate labels (\(1\))&134,850\\
+Blank URLs&0\\Blank labels&0\\URLs appearing more than once&425\\Extra repeated rows&425\\Conflicting labels on repeated URLs&0\\Unique retained URLs&235,370\\\bottomrule
+\end{tabular}\end{table}
+
+The inspection script counts total rows, blanks, repeated exact URLs, extra copies, and contradictory labels. The training loader removes exact repeated strings before partitioning and raises a \texttt{ValueError} if the same exact string has two different labels. This prevents a known duplicate from appearing in both training and test groups. It does not merge near-duplicate addresses or different paths on the same domain.
+
+\section{Reproducible partition}
+The code makes a copy of the unique URL/label pairs, shuffles with \texttt{random.Random(42)}, and uses an integer cut at 80\% of the 235,370 examples. The training set has 188,296 URLs and the test set has 47,074. A set intersection confirms zero exact URL strings in both groups. The same seed and input ordering produce the same partition when the script is rerun.
+
+\begin{table}[H]\centering\caption{Train/test partition after exact deduplication.}\label{tab:split}
+\begin{tabular}{lr}\toprule Group&Number of URLs\\\midrule Training&188,296\\Held-aside test&47,074\\Exact URLs shared&0\\\bottomrule\end{tabular}\end{table}
+
+The split is not stratified by hostname, time, campaign, or collection source. A random held-aside test from the same CSV measures performance on another portion of that CSV. It cannot by itself establish performance on newly encountered Internet links. Closely related strings may cross the split even though exact strings do not.
+
+\section{External source and cleaning}
+Aalto University's PhishStorm page describes 96,018 URLs, evenly divided between legitimate and phishing, and says that its \texttt{domain} column is actually a URL \cite{phishstormdata}. The CSV downloaded for this project produced 96,007 parsed records. It was not valid UTF-8 on the project PC, so \texttt{evaluate\_external.py} uses Latin-1 to read it. The observed difference of 11 records from the published page is reported rather than hidden; this work did not determine the reason for it.
+
+The evaluator discards 94 rows with missing or unrecognized URL/label values and 669 repeated rows. It found no conflicting comparable URL groups. That leaves 95,244 distinct labeled strings: 47,235 phishing and 48,009 legitimate after mapping the source labels. It strips an HTTP(S) scheme, lowercases, and removes a trailing slash for a conservative comparison with training strings; zero overlaps were found. That overlap check is narrower than a full equivalence or campaign analysis.
+
+\begin{table}[H]\centering\caption{Observed external CSV audit; these are local parsed counts.}\label{tab:externalaudit}
+\begin{tabular}{lr}\toprule Quantity&Count\\\midrule Parsed records&96,007\\Missing/unrecognized rows&94\\Repeated rows&669\\Conflicting groups&0\\Distinct evaluated strings&95,244\\Phishing labels&47,235\\Legitimate labels&48,009\\Strings with HTTP(S) scheme&0\\Training overlaps found&0\\\bottomrule\end{tabular}\end{table}
+
+All external strings used in this evaluation lack \texttt{http://} or \texttt{https://}. In contrast, the local checker rejects an input without an HTTP(S) scheme and hostname. The external experiment therefore probes \emph{source and format sensitivity}; it is not a clean estimate of accuracy for accepted app inputs.
+
+\chapter{Architecture and Implementation}
+\section{Training and inference paths}
+The project has two connected paths. The offline path loads labeled URLs, removes exact repeats, creates the deterministic split, trains the vectorizer/classifier pipeline, and saves it. The inference path loads that artifact and classifies a user-provided URL through the command line or local browser. Figure~\ref{fig:architecture} summarizes these paths. Both consume URL text; neither sends an entered URL to its destination.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=4mm and 5mm, every node/.style={font=\small}, box/.style={draw,rounded corners,fill=blue!5,text width=3cm,minimum height=0.9cm,align=center}, >={Stealth}]
+\node[box] (a) {UCI CSV\\URL + label};
+\node[box,right=of a] (b) {Deduplicate and\\split};
+\node[box,right=of b] (c) {Fit TF--IDF +\\logistic regression};
+\draw[->,thick] (a)--(b);\draw[->,thick] (b)--(c);
+\node[box,below=11mm of c] (d) {Saved model\\artifact};
+\node[box,left=of d] (e) {CLI or browser\\complete URL};
+\node[box,left=of e] (f) {Label, caution,\\selected fragments};
+\draw[->,thick] (c)--(d);\draw[->,thick] (d)--(e);\draw[->,thick] (e)--(f);
+\end{tikzpicture}
+\caption{Implemented processing paths. The browser interaction uses the saved model; it does not fetch the supplied URL.}\label{fig:architecture}
+\end{figure}
+
+The main model script imports the same preparation functions used by the separate preparation command. It fits the model on training URLs and labels, then predicts the held-aside test URLs. The vectorizer and classifier are in one scikit-learn pipeline, which prevents the demonstration path from accidentally using a different text conversion. Fitting the vectorizer on training strings only also avoids giving the held-aside data influence over vocabulary and inverse-document-frequency weights.
+
+\section{Loading, validation, and saved artifact}
+The CSV loader uses \texttt{csv.DictReader}. It trims surrounding whitespace, skips empty URL or label fields, rejects unexpected labels, and raises an error for conflicting labels on an identical URL. The split helper shuffles a copied list, preserving the caller's original order. The training program saves the full fitted pipeline with \texttt{joblib.dump(..., compress=3)} to \texttt{artifacts/url\_model.joblib} and writes aggregate results to \texttt{artifacts/metrics.json}. The repository contains the artifact and JSON, but excludes the large original CSV, which must be downloaded again to reproduce the training run.
+
+The command-line checker \texttt{src/check\_url.py} parses an input using \texttt{urllib.parse.urlsplit} and requires an HTTP(S) scheme and hostname. It loads the saved model, prints its label, and prints a caution that a URL-text prediction is not proof of safety. Saved \texttt{joblib} files should only be loaded from trusted sources because deserialization can run code \cite{joblibsecurity}. The project uses its own saved model; it does not accept arbitrary model uploads.
+
+\section{Local web demo}
+The local web server binds to \texttt{127.0.0.1}, port 8765 by default. It serves only three listed static resources: the HTML page, CSS, and JavaScript. Unlisted paths return 404. Its prediction endpoint requires JSON, checks request length and URL shape, and calls the same saved classifier. Its response contains the predicted label, a caution message, and up to four selected character fragments. It is designed for a supervised local presentation, not as an Internet-facing service.
+
+The page is a user interface for a model result, not a link scanner. It does not follow redirects, inspect certificates, query a reputation list, or load the website. The use of \texttt{127.0.0.1} means the service is intended to listen on the local computer. This limits the demo's exposure, though it does not turn the result into a security guarantee.
+
+\section{Why the displayed fragments are limited}
+The helper \texttt{src/model\_signals.py} transforms the submitted URL using the fitted vectorizer, multiplies each nonzero feature value by its logistic coefficient, and ranks contributions toward the selected class. For a phishing prediction, it reverses the sign used for ranking because class \(0\) has negative coefficients relative to class \(1\). Only a few present, positive-direction fragments are shown. The intercept and all other positive and negative contributions still affect the decision.
+
+If \texttt{.org} appears as a supportive fragment for a legitimate prediction, the correct interpretation is narrow: this model gave that fragment positive weight for that particular input. It does not mean that all \texttt{.org} websites are legitimate. The UI warns users precisely because showing model internals can otherwise create unwarranted confidence.
+
+\section{Automated checks}
+The project has nine automated tests, run with \texttt{python -m unittest discover -s tests -v}. They cover reproducible duplicate-free splitting, conflicting-label failure, invalid URL rejection, browser page delivery, prediction and invalid input, unknown endpoint handling, displayed pattern consistency, aggregate error analysis, and external label/overlap handling. Passing tests establishes behavior of the tested functions on their fixtures. It does not independently validate the true labels of either dataset or prove field effectiveness. The author also reran data inspection, model training, and a local browser prediction on the project PC.
+
+\chapter{Evaluation Design}
+\section{Phishing as the positive class}
+The confusion matrix uses phishing (\(0\)) as its positive class. Let \(TP\) count phishing labeled phishing, \(FN\) phishing labeled legitimate, \(FP\) legitimate labeled phishing, and \(TN\) legitimate labeled legitimate. Then
+\begin{align}
+\mathrm{accuracy}&=\frac{TP+TN}{TP+FN+FP+TN},\\
+\mathrm{precision}_{\mathrm{phish}}&=\frac{TP}{TP+FP},\\
+\mathrm{recall}_{\mathrm{phish}}&=\frac{TP}{TP+FN},\\
+F_{1,\mathrm{phish}}&=\frac{2PR}{P+R}.
+\end{align}
+The implementation explicitly asks scikit-learn for metrics on label \texttt{"0"} and defines a zero value for a denominator with no predicted positives \cite{sklearnmetrics}. Accuracy alone would conceal a classifier that calls every URL legitimate. Recall captures missed phishing examples, while precision reflects the share of warnings that correspond to labeled phishing examples. A legitimate user falsely warned about a safe link is a practical cost even when recall is high.
+
+\section{Baselines}
+Two simple comparators are computed on the identical held-aside set. A majority-class dummy model always predicts the more common training label, legitimate. A fixed scheme rule predicts phishing if the text starts with \texttt{http://} and legitimate otherwise. The second rule uses only a visible prefix and is deliberately simplistic. Comparing the learned model with it helps reveal whether a high score could be achieved from one collection bias without learning more subtle distinctions.
+
+Both baselines are descriptive. They are not tuned on an external validation source. The majority model is especially important for interpreting accuracy: it scores over 57\% while catching no phishing links. The HTTP-only rule has no false positives on this particular test because every legitimate link in this source uses HTTPS. That favorable outcome cannot be expected in arbitrary future traffic.
+
+\section{Held-aside and subgroup analysis}
+The model, majority baseline, and scheme baseline are scored on 47,074 links held aside after deduplication. The training code also counts predictions on the subset of test URLs whose \emph{hostname} did not occur among training hostnames. This subset is not a separately sampled domain benchmark; it inherits the same dataset collection and labeling choices. It offers one additional view but cannot replace evaluation on a different source.
+
+The \texttt{src/analyze\_errors.py} program groups test predictions by HTTP and HTTPS prefixes. It uses the saved model and the same deterministic split, reporting aggregate counts rather than printing URLs. Grouping helps locate the missed phishing examples and shows how source-specific scheme labels affect the score. Because the two scheme groups differ strongly in their class composition, one should not treat per-group accuracy as a universal measure of difficulty.
+
+\section{External format stress test}
+The separate-source evaluator loads the \emph{unchanged} saved model. It first evaluates PhishStorm strings as published, with no URL scheme. It then adds an \emph{assumed} \texttt{https://} prefix to those lacking a scheme and evaluates again. The latter is a controlled input-format probe. The original PhishStorm row does not assert that HTTPS was used, so this is not a reconstruction of historical site behavior.
+
+The two conditions answer a limited question: is the classifier sensitive to a text-format change when the source also differs? They do not isolate dataset shift from the prefix effect, because source, age, labels, and format all differ simultaneously. The raw strings are also outside the local app's accepted input contract. A fair deployment estimate would require a newer set of independently labeled complete HTTP(S) URLs, collected under a clear protocol, plus evaluation of class balance and labeling quality.
+
+\section{No threshold tuning or prospective study}
+The project uses the classifier's default decision rule. It does not tune a warning threshold, calibrate probabilities, perform cross-validation, collect prospective user traffic, or measure latency at scale. The results in this paper are the outputs of one documented split and one external format check. They should be read as an educational experimental record, not a production readiness assessment.
+
+\chapter{Internal Results}
+\section{Comparison on the same held-aside split}
+Table~\ref{tab:internal} summarizes the stored \texttt{artifacts/metrics.json}. Numbers are percentages rounded to two decimals; the JSON file preserves full floating-point values and exact confusion matrices. The learned classifier clearly exceeds both simple baselines on the same-source held-aside examples.
+
+\begin{table}[H]\centering\caption{Internal test results on 47,074 PhiUSIIL URLs.}\label{tab:internal}
+\begin{tabular}{lrrr}\toprule Method&Accuracy&Phishing recall&Phishing \(F_1\)\\\midrule
+Always predict legitimate&57.21\%&0.00\%&0.00\%\\
+HTTP-only rule&79.43\%&51.92\%&68.36\%\\
+TF--IDF + logistic regression&99.65\%&99.19\%&99.59\%\\\bottomrule
+\end{tabular}\end{table}
+
+The majority classifier gets all 26,933 legitimate links right but misses all 20,141 phishing links. The HTTP-only rule catches 10,458 phishing links and misses 9,683; it produces no false positives on this test. The model catches 19,977 phishing links, misses 164, and flags none of the 26,933 legitimate test links. Its phishing precision is therefore 100\% on \emph{this particular set}, while its recall is approximately 99.19\%. This precision should not be extrapolated to other sources.
+
+\begin{table}[H]\centering\caption{Model confusion matrix with actual labels in rows.}\label{tab:matrix}
+\begin{tabular}{lrr}\toprule &Predicted phishing&Predicted legitimate\\\midrule
+Actual phishing&19,977 (\(TP\))&164 (\(FN\))\\
+Actual legitimate&0 (\(FP\))&26,933 (\(TN\))\\\bottomrule
+\end{tabular}\end{table}
+
+\section{Scheme pattern and error location}
+The dataset contains 134,850 legitimate examples and every one uses HTTPS. Among 100,520 distinct phishing examples, 51,635 use HTTP and 48,885 use HTTPS. The held-aside set has 10,458 HTTP links, all labeled phishing. The model catches every one of them. The 9,683 HTTPS phishing links are more revealing: the model catches 9,519 and misses 164, for HTTPS-phishing recall of 98.31\%.
+
+\begin{table}[H]\centering\caption{Held-aside predictions separated by URL scheme.}\label{tab:scheme}
+\begin{tabular}{lrrrr}\toprule Scheme&Test links&Phishing links&Caught&Missed\\\midrule
+HTTP&10,458&10,458&10,458&0\\
+HTTPS&36,616&9,683&9,519&164\\\bottomrule
+\end{tabular}\end{table}
+
+The model does more than simply reject HTTP: it recognizes most HTTPS phishing links from the same dataset. Nevertheless, the absence of any legitimate HTTP link makes scheme an exceptionally favorable cue in this sample. HTTP by itself does not prove a URL is phishing, and HTTPS by itself does not prove a URL is safe. The extreme correlation suggests that acquisition or labeling practices may contribute to the internal score. This is an inference from observed counts, not a claim that the dataset authors made a particular collection error.
+
+\section{Unseen-hostname subset}
+The training script counted 43,380 test URLs whose parsed hostname had not appeared among training URLs. On this subset it reported 99.81\% accuracy, 99.50\% phishing recall, 16,375 phishing caught, 82 phishing missed, zero legitimate false alarms, and 26,923 legitimate correctly identified. These numbers are reported because they are in the project artifact; they are not treated as independent external validation. Hostnames can be unique while sharing a source's formatting conventions, collection process, label scheme, or related lexical patterns.
+
+The subgroup's very high accuracy does not invalidate the later external failure. Instead, it illustrates how a reassuring in-source subgroup can coexist with poor cross-source behavior. Defining a meaningful generalization test requires more than checking that one string field does not repeat.
+
+\section{What the internal result supports}
+The same-source evidence supports a narrow conclusion: the trained pipeline separates held-aside PhiUSIIL URL strings extraordinarily well under this exact preprocessing and split. The clear baselines, confusion matrix, and scheme analysis make that conclusion auditable. The evidence does not establish future false-alarm rates, robustness to new collection sources, calibration, resilience to adversarial URL text, or suitability as a standalone protection product.
+
+\chapter{Separate-Source Results}
+\section{Two input conditions}
+The PhishStorm evaluator makes no change to the trained coefficients or TF--IDF vocabulary. It scores the same 95,244 unique labeled strings under two representations. Table~\ref{tab:external} gives their aggregate outcomes. Both representations expose a large number of false alarms. The raw strings, unlike the local tool's accepted inputs, lack a scheme entirely. The prefixed condition adds \texttt{https://} without evidence that the historical addresses actually used it.
+
+\begin{table}[H]\centering\caption{Unchanged model on two PhishStorm text formats.}\label{tab:external}
+\begin{tabular}{lrrr}\toprule Input representation&Accuracy&Phishing recall&Legitimate falsely flagged\\\midrule
+Raw strings as published&49.68\%&99.99\%&47,924 of 48,009\\
+Strings with assumed HTTPS&61.64\%&95.89\%&34,588 of 48,009\\\bottomrule
+\end{tabular}\end{table}
+
+As published, the model predicts phishing for 47,229 of 47,235 labeled phishing strings and for 47,924 of 48,009 labeled legitimate strings. It misses six phishing strings and correctly identifies only 85 legitimate strings. Its phishing precision is approximately 49.63\%, near the proportion of phishing examples in this nearly balanced evaluation. The apparent near-perfect recall therefore comes with an unusably large false-alarm count for this source/format condition.
+
+\begin{table}[H]\centering\caption{External confusion matrices; phishing is the positive class.}\label{tab:externalmatrix}
+\begin{tabular}{lrrrr}\toprule Condition&\(TP\)&\(FN\)&\(FP\)&\(TN\)\\\midrule
+Raw text&47,229&6&47,924&85\\
+Assumed HTTPS&45,292&1,943&34,588&13,421\\\bottomrule
+\end{tabular}\end{table}
+
+With the assumed HTTPS prefix, 45,292 phishing strings are caught, 1,943 missed, 34,588 legitimate strings falsely warned, and 13,421 legitimate strings correctly recognized. Accuracy rises to 61.64\% and recall falls to 95.89\%. This sensitivity is directly visible from the confusion matrices; it does not identify a single causal explanation because the source also differs from training.
+
+\section{Interpretation of the discrepancy}
+The internal held-aside test and PhishStorm stress test differ in source, age, formatting, label convention, and likely collection process. The model can learn characters correlated with the original labels, including scheme fragments. The PhishStorm strings omit those fragments entirely; adding a guessed prefix changes thousands of predictions. The reasonable inference is that the model is sensitive to both source and text representation. The results do not quantify how much of the gap is due to each factor.
+
+The large external false-alarm rate matters operationally. A warning system that labels most legitimate entries phishing would interrupt users frequently, potentially causing them to ignore warnings. At the same time, the external labels describe an older collection. Their values should not be described as present-day site status. The project has no independently verified current ground truth for the same URLs.
+
+\section{Why this is not a fair deployment estimate}
+The browser tool requires a full HTTP(S) URL, whereas no scored PhishStorm string contains such a scheme. Testing the raw text with the model directly bypasses the browser's validator. Testing guessed HTTPS strings imposes a format that the dataset does not claim. Accordingly, 49.68\% and 61.64\% are accuracies of two \emph{experimental representations} against older source labels, not estimates of the browser tool's accuracy on current links.
+
+This limitation does not make the test pointless. Its value is diagnostic: it refutes an overly broad interpretation of the 99.65\% internal result and identifies a concrete requirement for the next dataset. Future evaluation should acquire independently labeled complete URLs, establish the collection date and label meaning, hold out entire campaigns or time windows where possible, and report false positives and misses under the exact input interface used by the app.
+
+\chapter{User Interface, Reproducibility, and Testing}
+\section{Command-line and browser paths}
+The command-line interface accepts a quoted URL, validates that it has an HTTP(S) scheme and hostname, and prints the label and caution. The web page accepts the same type of string. A request to its local \texttt{/api/predict} endpoint produces JSON, which the page displays as a label and supporting patterns. Both paths load the saved pipeline and make a prediction without requiring the original training CSV. Retraining or rerunning the dataset evaluations does require the downloaded files.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=6mm and 6mm,every node/.style={font=\small},box/.style={draw,rounded corners,fill=green!6,text width=2.7cm,minimum height=0.9cm,align=center},>={Stealth}]
+\node[box] (u) {User enters\\complete URL};
+\node[box,right=of u] (v) {Validate scheme\\and hostname};
+\node[box,right=of v] (m) {Saved vectorizer\\and classifier};
+\draw[->,thick] (u)--(v);\draw[->,thick] (v)--(m);
+\node[box,below=9mm of m] (r) {Label, patterns,\\safety caution};
+\draw[->,thick] (m)--(r);
+\end{tikzpicture}
+\caption{Local inference request. The input is never used as an instruction to browse to the website.}\label{fig:inference}
+\end{figure}
+
+\section{Repeatability and environment}
+The repository pins \texttt{scikit-learn==1.6.1} and \texttt{joblib==1.4.2} in \texttt{requirements.txt}. The metrics artifact records scikit-learn version 1.6.1 and the split seed. Python 3.12 was used on the project PC for the final training and tests. Because the binary artifact is serialized, retaining dependency information matters for loading and reproducing it. The CSV download is separately documented with its source URL and filename.
+
+Rerunning \texttt{prepare\_data.py} prints the unique count, train/test counts, and exact overlap count. Rerunning \texttt{train\_model.py} fits the model and overwrites the saved artifact and JSON in the chosen output directory. The result depends on the same file contents and compatible software versions. The external evaluation separately requires the PhishStorm CSV; it never retrains the model.
+
+\section{Test coverage and limits}
+The nine automated tests include both ordinary and invalid-input behavior. One checks that repeated URLs are removed before a repeatable disjoint split. Another ensures conflicting labels produce an error rather than silent selection. Validation rejects incomplete URLs. Web tests request the page and JavaScript, send a valid prediction request and an invalid one, and check that an unknown path cannot serve a source file. Other tests check that reported supporting patterns exist in the input and point toward the output, that HTTPS phishing misses are reported separately, and that external label mapping/invalid-row/overlap handling behave as expected.
+
+These unit and integration tests are intentionally small. They do not compare every prediction with independently verified present-day site status, test browser compatibility across platforms, or perform adversarial security assessment. The full dataset run and printed metrics are additional evidence, but they too inherit the dataset assumptions. A test suite should not be confused with a field validation.
+
+\section{Repository development record}
+The project used GitHub issues for early tasks, including dataset choice, URL inspection, and repeatable splitting. Later pull requests added the URL model, local browser demo, error analysis, displayed model signals, and external evaluation. The commit history separates these milestones, while \texttt{README.md}, \texttt{data/README.md}, \texttt{RESULTS.md}, and \texttt{AGENT-LOG.md} explain commands, data provenance, metrics, and AI assistance. This structure makes the final presentation and paper auditable: a reader can match claims to a file or command rather than relying on a screenshot alone.
+
+\chapter{Threats to Validity and Responsible Use}
+\section{Sampling and leakage}
+The largest threat is that a random held-aside split of a single collection may be easier than future traffic. Removing exact duplicate URLs is necessary, but it does not remove near duplicates, related hostnames, templates, shared campaigns, or common collection artifacts. The hostname subset is still drawn from the same source. The HTTPS/label correlation shows how a seemingly harmless formatting property can become an especially strong shortcut. The report cannot determine how much of the internal score comes from that shortcut versus more durable cues.
+
+\section{Label and temporal uncertainty}
+The project accepts both sources' published labels as evaluation ground truth after mapping their conventions. It did not independently inspect each site at the historical collection time, and it did not browse to verify present-day status. False alarms and misses here mean disagreement with \emph{source labels}. A URL may also change meaning over time. An external collection from 2014 is valuable for stress testing but does not substitute for a new, prospectively labeled sample.
+
+\section{Input representation and deployment mismatch}
+The external experiment deliberately bypasses the app's complete-URL validation to test raw PhishStorm strings, then constructs hypothetical HTTPS strings. Neither condition samples ordinary user submissions. Conversely, the internal test is in the same raw form as training, including whatever schemes are in that dataset. This representation mismatch prevents a single number from describing real deployment performance. A fair comparison would score a held-out dataset in the same accepted complete-URL format, with schemes observed rather than assumed.
+
+\section{False warnings and missed threats}
+In the internal test, there are no false phishing warnings, but 164 phishing links are missed. In the external raw-text condition, false warnings dominate; in the assumed-HTTPS condition, there are still 34,588 false warnings and 1,943 misses relative to the old labels. A detector used as a security decision-maker would need an explicit balance between these harms, an independently evaluated operating point, monitoring for drift, and a clear user warning. This educational prototype does not have those safeguards.
+
+\section{Interpretability and security boundaries}
+The displayed character fragments explain contributions to a linear model score, not why a website is malicious or benign. A benign domain suffix or word might be learned as a favorable cue due to the collection rather than any inherent safety property. Presenting a bare \emph{legitimate} label without a warning could lead a user to click an unsafe link. The CLI and browser explicitly state that a prediction is not proof. The server runs locally and does not browse to submitted sites, which also limits unintended exposure during a demonstration.
+
+The model artifact is loaded with \texttt{joblib}. That format is appropriate for a trusted local project file but should never be treated as safe for arbitrary uploads \cite{joblibsecurity}. The local server also validates input shape and limits request size. These practices narrow obvious failure paths; they do not constitute a security audit of the whole application.
+
+\section{Future evaluation and design work}
+The highest-value next step is not simply swapping to a more complex classifier. First, obtain recent independently labeled full URLs and record the source, collection date, exact label meanings, and prevalence. Split by time, hostname family, or campaign where feasible; compare the new set against the training corpus for overlaps. Score the existing model \emph{before} retraining. Report the confusion matrix and false alarms, stratified by scheme and perhaps hostname category. Only then consider feature redesign, threshold changes, calibration, or an alternative classifier.
+
+Additional work could compare raw URL characters with explicit URL components, evaluate whether removing the scheme reduces shortcut learning, and study how predictions change under harmless text perturbations. Those are proposals, not completed experiments. Any public-facing version would also need a product design that does not imply a safety guarantee and a new evaluation with realistic user inputs.
+
+\chapter{Conclusion}
+This project implemented a supervised URL-text classifier, repeatable preparation pipeline, CLI, local browser demo, automated checks, and two levels of evaluation. On a held-aside PhiUSIIL split it separated labeled URLs very well, catching 19,977 of 20,141 phishing examples. The strong result coexists with a conspicuous source cue: all legitimate URLs in that collection use HTTPS. The unchanged model produced many false phishing warnings on a different, older set of scheme-less strings. Adding an assumed HTTPS prefix changed the outputs substantially without establishing real-world accuracy.
+
+The central lesson is methodological. An impressive same-source metric is not enough to claim a security tool works for new users. The most defensible current outcome is a functioning educational prototype and a transparent account of where the evidence becomes weak. Future work should begin with a fair, independently labeled set of complete URLs and should measure both missed threats and false alarms before expanding the tool.
+
+\appendix
+\chapter{Reproduction Guide}
+\section{Files and prerequisites}
+The public repository is \url{https://github.com/elOHel65/supervisedML}. The saved model and metrics are tracked. The original PhiUSIIL CSV and PhishStorm CSV are not tracked. Obtain the former from the UCI record \cite{phiusiil} and extract it as \texttt{data/PhiUSIIL\_Phishing\_URL\_Dataset.csv}; obtain the latter from the Aalto record \cite{phishstormdata} and extract it as \texttt{data/urlset.csv}. Use a Python environment compatible with the pinned requirements. The commands below are run from the repository root.
+
+\begin{lstlisting}[caption={Installation and quick local demonstration.}]
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python src/check_url.py 'https://www.wikipedia.org/'
+python src/web_app.py
+\end{lstlisting}
+Open \url{http://127.0.0.1:8765} while the last command is running. The checker and browser demo use the already saved model; the raw CSVs are only necessary for reproducing training or analyses. A URL prediction is not a live safety check.
+
+\begin{lstlisting}[caption={Dataset inspection, training, evaluation, and tests.}]
+python src/inspect_urls.py
+python src/prepare_data.py
+python src/train_model.py
+python src/analyze_errors.py
+python src/evaluate_external.py
+python -m unittest discover -s tests -v
+\end{lstlisting}
+
+The training command rewrites \texttt{artifacts/metrics.json} and \texttt{artifacts/url\_model.joblib}. The external evaluator prints JSON to the terminal; its summarized recorded run is in \texttt{RESULTS.md}. Do not claim a reproduced metric unless the local data files, versions, and command output actually agree.
+
+\chapter{Traceability of Claims}
+\begin{longtable}{p{0.34\textwidth}p{0.56\textwidth}}
+\caption{Evidence map from paper claims to repository artifacts.}\label{tab:trace}\\
+\toprule Claim or count&Project source and validation path\\\midrule\endfirsthead
+\toprule Claim or count&Project source and validation path\\\midrule\endhead
+Original label counts and 425 extra repeats&\texttt{data/README.md}; rerun \texttt{src/inspect\_urls.py} against the downloaded UCI CSV.\\
+235,370 distinct URLs; 188,296/47,074 split; zero exact overlap&\texttt{src/prepare\_data.py} and \texttt{artifacts/metrics.json}; rerun preparation.\\
+Character 3--5 TF--IDF, max 50,000, balanced logistic regression&\texttt{src/train\_model.py}; inspect the pipeline configuration.\\
+99.65\% same-source accuracy; 164 missed phishing URLs&\texttt{artifacts/metrics.json}, \texttt{RESULTS.md}; rerun training with UCI CSV.\\
+Scheme composition, HTTPS phishing misses&\texttt{artifacts/metrics.json}, \texttt{src/analyze\_errors.py}; rerun scheme analysis.\\
+External audit and two format-condition outcomes&\texttt{src/evaluate\_external.py} and \texttt{RESULTS.md}; rerun with both CSVs and saved model.\\
+Local interface and URL validation&\texttt{src/check\_url.py}, \texttt{src/web\_app.py}, \texttt{web/}; open the local page.\\
+Selected fragment display&\texttt{src/model\_signals.py}; inspect weighted feature selection.\\
+Nine passing automated tests&\texttt{tests/}; rerun the \texttt{unittest discover} command.\\
+Assistance and checks performed by the author&\texttt{AGENT-LOG.md}; review the chronological entries.\\
+\bottomrule
+\end{longtable}
+
+\chapter{Detailed Confusion Matrices and Metrics}
+\section{Same-source baselines}
+For the majority baseline, \(TP=0\), \(FN=20{,}141\), \(FP=0\), and \(TN=26{,}933\). Phishing precision and recall are defined as zero by the scoring code when no phishing predictions exist. For the HTTP-only rule, \(TP=10{,}458\), \(FN=9{,}683\), \(FP=0\), and \(TN=26{,}933\). For the trained model, \(TP=19{,}977\), \(FN=164\), \(FP=0\), and \(TN=26{,}933\). Each row sums to 47,074; the phishing class contains 20,141 test examples.
+
+This appendix makes the asymmetry visible. A majority predictor can have nontrivial accuracy with no ability to catch phishing. A scheme-only rule gains a high score because of the dataset's label/scheme pattern, even though it misses nearly half the phishing examples. The learned model reduces misses considerably on the same source, but its zero false alarms there should be interpreted with the separate-source result.
+
+\section{External format conditions}
+In the raw-text condition, \(TP=47{,}229\), \(FN=6\), \(FP=47{,}924\), \(TN=85\). In the assumed-HTTPS condition, \(TP=45{,}292\), \(FN=1{,}943\), \(FP=34{,}588\), \(TN=13{,}421\). Both rows sum to 95,244. The actual phishing and legitimate counts are 47,235 and 48,009 respectively. These are comparisons against historical source labels, not a current live-site audit.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+
+\chapter{Architecture and Implementation}
+\section{Training and inference paths}
+The project has two connected paths. The offline path loads labeled URLs, removes exact repeats, creates the deterministic split, trains the vectorizer/classifier pipeline, and saves it. The inference path loads that artifact and classifies a user-provided URL through the command line or local browser. Figure~\ref{fig:architecture} summarizes these paths. Both consume URL text; neither sends an entered URL to its destination.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=4mm and 5mm, every node/.style={font=\small}, box/.style={draw,rounded corners,fill=blue!5,text width=3cm,minimum height=0.9cm,align=center}, >={Stealth}]
+\node[box] (a) {UCI CSV\\URL + label};
+\node[box,right=of a] (b) {Deduplicate and\\split};
+\node[box,right=of b] (c) {Fit TF--IDF +\\logistic regression};
+\draw[->,thick] (a)--(b);\draw[->,thick] (b)--(c);
+\node[box,below=11mm of c] (d) {Saved model\\artifact};
+\node[box,left=of d] (e) {CLI or browser\\complete URL};
+\node[box,left=of e] (f) {Label, caution,\\selected fragments};
+\draw[->,thick] (c)--(d);\draw[->,thick] (d)--(e);\draw[->,thick] (e)--(f);
+\end{tikzpicture}
+\caption{Implemented processing paths. The browser interaction uses the saved model; it does not fetch the supplied URL.}\label{fig:architecture}
+\end{figure}
+
+The main model script imports the same preparation functions used by the separate preparation command. It calls \texttt{model.fit(train\_urls, train\_labels)} and then \texttt{model.predict(test\_urls)}. The vectorizer and classifier are in one scikit-learn pipeline, which prevents the demonstration path from accidentally using a different text conversion. Fitting the vectorizer on training strings only also avoids giving the held-aside data influence over vocabulary and inverse-document-frequency weights.
+
+\section{Loading, validation, and saved artifact}
+The CSV loader uses \texttt{csv.DictReader}. It trims surrounding whitespace, skips empty URL or label fields, rejects unexpected labels, and raises an error for conflicting labels on an identical URL. The split helper shuffles a copied list, preserving the caller's original order. The training program saves the full fitted pipeline with \texttt{joblib.dump(..., compress=3)} to \texttt{artifacts/url\_model.joblib} and writes aggregate results to \texttt{artifacts/metrics.json}. The repository contains the artifact and JSON, but excludes the large original CSV, which must be downloaded again to reproduce the training run.
+
+The command-line checker \texttt{src/check\_url.py} parses an input using \texttt{urllib.parse.urlsplit} and requires an HTTP(S) scheme and hostname. It loads the saved model, prints its label, and prints a caution that a URL-text prediction is not proof of safety. Saved \texttt{joblib} files should only be loaded from trusted sources because deserialization can run code \cite{joblibsecurity}. The project uses its own saved model; it does not accept arbitrary model uploads.
+
+\section{Local web demo}
+The server \texttt{src/web\_app.py} binds to \texttt{127.0.0.1}, port 8765 by default, using Python's \texttt{ThreadingHTTPServer}. It serves only three listed static resources: the HTML page, CSS, and JavaScript. Unlisted paths return 404. The \texttt{POST /api/predict} endpoint requires JSON, checks request length and URL shape, and calls the same saved classifier. Its response contains the predicted label, a caution message, and up to four selected character fragments. It is designed for a supervised local presentation, not as an Internet-facing service.
+
+The page is a user interface for a model result, not a link scanner. It does not follow redirects, inspect certificates, query a reputation list, or load the website. The use of \texttt{127.0.0.1} means the service is intended to listen on the local computer. This limits the demo's exposure, though it does not turn the result into a security guarantee.
+
+\section{Why the displayed fragments are limited}
+The helper \texttt{src/model\_signals.py} transforms the submitted URL using the fitted vectorizer, multiplies each nonzero feature value by its logistic coefficient, and ranks contributions toward the selected class. For a phishing prediction, it reverses the sign used for ranking because class \(0\) has negative coefficients relative to class \(1\). Only a few present, positive-direction fragments are shown. The intercept and all other positive and negative contributions still affect the decision.
+
+If \texttt{.org} appears as a supportive fragment for a legitimate prediction, the correct interpretation is narrow: this model gave that fragment positive weight for that particular input. It does not mean that all \texttt{.org} websites are legitimate. The UI warns users precisely because showing model internals can otherwise create unwarranted confidence.
+
+\section{Automated checks}
+The project has nine automated tests, run with \texttt{python -m unittest discover -s tests -v}. They cover reproducible duplicate-free splitting, conflicting-label failure, invalid URL rejection, browser page delivery, prediction and invalid input, unknown endpoint handling, displayed pattern consistency, aggregate error analysis, and external label/overlap handling. Passing tests establishes behavior of the tested functions on their fixtures. It does not independently validate the true labels of either dataset or prove field effectiveness. The author also reran data inspection, model training, and a local browser prediction on the project PC.
+
+\chapter{Evaluation Design}
+\section{Phishing as the positive class}
+The confusion matrix uses phishing (\(0\)) as its positive class. Let \(TP\) count phishing labeled phishing, \(FN\) phishing labeled legitimate, \(FP\) legitimate labeled phishing, and \(TN\) legitimate labeled legitimate. Then
+\begin{align}
+\mathrm{accuracy}&=\frac{TP+TN}{TP+FN+FP+TN},\\
+\mathrm{precision}_{\mathrm{phish}}&=\frac{TP}{TP+FP},\\
+\mathrm{recall}_{\mathrm{phish}}&=\frac{TP}{TP+FN},\\
+F_{1,\mathrm{phish}}&=\frac{2PR}{P+R}.
+\end{align}
+The implementation explicitly asks scikit-learn for metrics on label \texttt{"0"} and defines a zero value for a denominator with no predicted positives \cite{sklearnmetrics}. Accuracy alone would conceal a classifier that calls every URL legitimate. Recall captures missed phishing examples, while precision reflects the share of warnings that correspond to labeled phishing examples. A legitimate user falsely warned about a safe link is a practical cost even when recall is high.
+
+\section{Baselines}
+Two simple comparators are computed on the identical held-aside set. A majority-class dummy model always predicts the more common training label, legitimate. A fixed scheme rule predicts phishing if the text starts with \texttt{http://} and legitimate otherwise. The second rule uses only a visible prefix and is deliberately simplistic. Comparing the learned model with it helps reveal whether a high score could be achieved from one collection bias without learning more subtle distinctions.
+
+Both baselines are descriptive. They are not tuned on an external validation source. The majority model is especially important for interpreting accuracy: it scores over 57\% while catching no phishing links. The HTTP-only rule has no false positives on this particular test because every legitimate link in this source uses HTTPS. That favorable outcome cannot be expected in arbitrary future traffic.
+
+\section{Held-aside and subgroup analysis}
+The model, majority baseline, and scheme baseline are scored on 47,074 links held aside after deduplication. The training code also counts predictions on the subset of test URLs whose \emph{hostname} did not occur among training hostnames. This subset is not a separately sampled domain benchmark; it inherits the same dataset collection and labeling choices. It offers one additional view but cannot replace evaluation on a different source.
+
+The \texttt{src/analyze\_errors.py} program groups test predictions by HTTP and HTTPS prefixes. It uses the saved model and the same deterministic split, reporting aggregate counts rather than printing URLs. Grouping helps locate the missed phishing examples and shows how source-specific scheme labels affect the score. Because the two scheme groups differ strongly in their class composition, one should not treat per-group accuracy as a universal measure of difficulty.
+
+\section{External format stress test}
+The separate-source evaluator loads the \emph{unchanged} saved model. It first evaluates PhishStorm strings as published, with no URL scheme. It then adds an \emph{assumed} \texttt{https://} prefix to those lacking a scheme and evaluates again. The latter is a controlled input-format probe. The original PhishStorm row does not assert that HTTPS was used, so this is not a reconstruction of historical site behavior.
+
+The two conditions answer a limited question: is the classifier sensitive to a text-format change when the source also differs? They do not isolate dataset shift from the prefix effect, because source, age, labels, and format all differ simultaneously. The raw strings are also outside the local app's accepted input contract. A fair deployment estimate would require a newer set of independently labeled complete HTTP(S) URLs, collected under a clear protocol, plus evaluation of class balance and labeling quality.
+
+\section{No threshold tuning or prospective study}
+The project uses the classifier's default decision rule. It does not tune a warning threshold, calibrate probabilities, perform cross-validation, collect prospective user traffic, or measure latency at scale. The results in this paper are the outputs of one documented split and one external format check. They should be read as an educational experimental record, not a production readiness assessment.
+
+\chapter{Internal Results}
+\section{Comparison on the same held-aside split}
+Table~\ref{tab:internal} summarizes the stored \texttt{artifacts/metrics.json}. Numbers are percentages rounded to two decimals; the JSON file preserves full floating-point values and exact confusion matrices. The learned classifier clearly exceeds both simple baselines on the same-source held-aside examples.
+
+\begin{table}[H]\centering\caption{Internal test results on 47,074 PhiUSIIL URLs.}\label{tab:internal}
+\begin{tabular}{lrrr}\toprule Method&Accuracy&Phishing recall&Phishing \(F_1\)\\\midrule
+Always predict legitimate&57.21\%&0.00\%&0.00\%\\
+HTTP-only rule&79.43\%&51.92\%&68.36\%\\
+TF--IDF + logistic regression&99.65\%&99.19\%&99.59\%\\\bottomrule
+\end{tabular}\end{table}
+
+The majority classifier gets all 26,933 legitimate links right but misses all 20,141 phishing links. The HTTP-only rule catches 10,458 phishing links and misses 9,683; it produces no false positives on this test. The model catches 19,977 phishing links, misses 164, and flags none of the 26,933 legitimate test links. Its phishing precision is therefore 100\% on \emph{this particular set}, while its recall is approximately 99.19\%. This precision should not be extrapolated to other sources.
+
+\begin{table}[H]\centering\caption{Model confusion matrix with actual labels in rows.}\label{tab:matrix}
+\begin{tabular}{lrr}\toprule &Predicted phishing&Predicted legitimate\\\midrule
+Actual phishing&19,977 (\(TP\))&164 (\(FN\))\\
+Actual legitimate&0 (\(FP\))&26,933 (\(TN\))\\\bottomrule
+\end{tabular}\end{table}
+
+\section{Scheme pattern and error location}
+The dataset contains 134,850 legitimate examples and every one uses HTTPS. Among 100,520 distinct phishing examples, 51,635 use HTTP and 48,885 use HTTPS. The held-aside set has 10,458 HTTP links, all labeled phishing. The model catches every one of them. The 9,683 HTTPS phishing links are more revealing: the model catches 9,519 and misses 164, for HTTPS-phishing recall of 98.31\%.
+
+\begin{table}[H]\centering\caption{Held-aside predictions separated by URL scheme.}\label{tab:scheme}
+\begin{tabular}{lrrrr}\toprule Scheme&Test links&Phishing links&Caught&Missed\\\midrule
+HTTP&10,458&10,458&10,458&0\\
+HTTPS&36,616&9,683&9,519&164\\\bottomrule
+\end{tabular}\end{table}
+
+The model does more than simply reject HTTP: it recognizes most HTTPS phishing links from the same dataset. Nevertheless, the absence of any legitimate HTTP link makes scheme an exceptionally favorable cue in this sample. HTTP by itself does not prove a URL is phishing, and HTTPS by itself does not prove a URL is safe. The extreme correlation suggests that acquisition or labeling practices may contribute to the internal score. This is an inference from observed counts, not a claim that the dataset authors made a particular collection error.
+
+\section{Unseen-hostname subset}
+The training script counted 43,380 test URLs whose parsed hostname had not appeared among training URLs. On this subset it reported 99.81\% accuracy, 99.50\% phishing recall, 16,375 phishing caught, 82 phishing missed, zero legitimate false alarms, and 26,923 legitimate correctly identified. These numbers are reported because they are in the project artifact; they are not treated as independent external validation. Hostnames can be unique while sharing a source's formatting conventions, collection process, label scheme, or related lexical patterns.
+
+The subgroup's very high accuracy does not invalidate the later external failure. Instead, it illustrates how a reassuring in-source subgroup can coexist with poor cross-source behavior. Defining a meaningful generalization test requires more than checking that one string field does not repeat.
+
+\section{What the internal result supports}
+The same-source evidence supports a narrow conclusion: the trained pipeline separates held-aside PhiUSIIL URL strings extraordinarily well under this exact preprocessing and split. The clear baselines, confusion matrix, and scheme analysis make that conclusion auditable. The evidence does not establish future false-alarm rates, robustness to new collection sources, calibration, resilience to adversarial URL text, or suitability as a standalone protection product.
